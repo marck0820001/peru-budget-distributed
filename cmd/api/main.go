@@ -7,11 +7,15 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
 	"github.com/marck0820001/peru-budget-distributed.git/internal/api"
+	"github.com/marck0820001/peru-budget-distributed.git/internal/auth"
+	"github.com/marck0820001/peru-budget-distributed.git/internal/observability"
 	"github.com/marck0820001/peru-budget-distributed.git/internal/ml/massive"
+	"github.com/marck0820001/peru-budget-distributed.git/internal/municipal"
 	"github.com/marck0820001/peru-budget-distributed.git/internal/storage"
 )
 
@@ -28,6 +32,7 @@ func main() {
 	mongoURI := flag.String("mongo-uri", "", "URI MongoDB; requerido para persistencia en PC4")
 	mongoDB := flag.String("mongo-db", "perubudget_pc4", "base MongoDB")
 	redisAddr := flag.String("redis-addr", "", "Redis host:port para cache; requerido junto con MongoDB")
+	municipalData := flag.String("municipal-data", "data/samples/tb2/municipal_profiles.json", "datos municipales validados PC3 para TB2")
 	flag.Parse()
 	meta, err := massive.OpenPortableMetadata(*metadataPath, *dataPath)
 	if err != nil {
@@ -58,7 +63,36 @@ func main() {
 		log.Fatal(err)
 	}
 	mux := http.NewServeMux()
+	// TB2: publicar el modelo municipal independiente de PC3, si está disponible.
+	// Mantener compatibilidad con la composición PC4 original sin esos datos.
+	if _, err := os.Stat(*municipalData); err == nil {
+		municipalService, e := municipal.Load(*municipalData)
+		if e != nil {
+			log.Fatalf("dataset municipal TB2 inválido: %v", e)
+		}
+		municipalService.Register(mux)
+		log.Printf("TB2 modelo municipal listo: 3783 perfiles, K=3, fuente=%s", *municipalData)
+	} else if os.IsNotExist(err) {
+		log.Printf("INFO: dataset municipal no encontrado: %s (endpoints TB2 no activados)", *municipalData)
+	} else {
+		log.Fatalf("error al abrir dataset municipal: %v", err)
+	}
 	mux.Handle("/", srv)
+    // TB2: real API-process metrics and local administrator session.
+    monitoring := observability.New()
+    monitoring.Register(mux)
+    authentication, err := auth.FromEnv()
+    if err != nil { log.Fatalf("configuración de sesión TB2: %v", err) }
+    if os.Getenv("TB2_AUTH_REQUIRED") == "1" && authentication == nil {
+        log.Fatal("TB2_AUTH_REQUIRED=1 requiere TB2_AUTH_USER, TB2_AUTH_PASS y TB2_SESSION_KEY")
+    }
+    var handler http.Handler = mux
+    if authentication != nil {
+        authentication.Register(mux)
+        handler = authentication.Protect(mux)
+        log.Printf("TB2 autenticación local activada: acceso administrador protegido")
+    }
+    handler = monitoring.Wrap(handler)
 	mux.HandleFunc("GET /openapi.yaml", func(w http.ResponseWriter, r *http.Request) {
 		b, err := documentation.ReadFile("openapi.yaml")
 		if err != nil {
@@ -73,7 +107,7 @@ func main() {
 		_, _ = fmt.Fprint(w, swaggerHTML)
 	})
 	log.Printf("PC4 API escuchando en %s | filas=%d | nodos=%v | docs=/docs", *listen, meta.Rows, addrs)
-	server := &http.Server{Addr: *listen, Handler: mux, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
+	server := &http.Server{Addr: *listen, Handler: handler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
 	log.Fatal(server.ListenAndServe())
 }
 

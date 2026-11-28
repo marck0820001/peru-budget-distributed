@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: PeruBudget Distributed — PC4 REST API
-  version: 0.3.0
+  version: 0.4.0
   description: >-
     API local de demostración. Ejecuta K-Means distribuido sobre el binario
     validado de PC3 mediante dos nodos TCP. Los trabajos son asíncronos;
@@ -56,11 +56,101 @@ paths:
                         address: {type: string, example: 'node-a:9101'}
                         reachable: {type: boolean, example: true}
                   note: {type: string}
+  /api/v1/municipal/summary:
+    get:
+      tags: [Impacto social TB2]
+      summary: Conteos reales por año y cluster municipal de PC3
+      responses:
+        '200': {description: Resumen de 3783 perfiles municipales}
+  /api/v1/municipal/profiles:
+    get:
+      tags: [Impacto social TB2]
+      summary: Buscar perfiles municipales ordenados por tasa de ejecución
+      parameters:
+        - {name: year, in: query, schema: {type: integer, enum: [2024, 2025]}}
+        - {name: department, in: query, schema: {type: string}}
+        - {name: q, in: query, schema: {type: string}}
+        - {name: cluster, in: query, schema: {type: integer, minimum: 0, maximum: 2}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 25}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, default: 0}}
+      responses:
+        '200': {description: Perfiles reales del MEF 2024-2025}
+        '400': {description: Filtros inválidos}
+  /api/v1/municipal/simulate:
+    post:
+      tags: [Impacto social TB2]
+      summary: Clasificación descriptiva de escenario municipal usando K-Means PC3
+      description: >-
+        Calcula seis indicadores, aplica winsorización y escalado robusto originales,
+        y asigna el escenario al centroide municipal mas cercano. No modifica datos.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pia, pim, devengado, project_share, q4_share, monthly_cv]
+              properties:
+                pia: {type: number, minimum: 0}
+                pim: {type: number, exclusiveMinimum: 0}
+                devengado: {type: number, exclusiveMinimum: 0}
+                project_share: {type: number, description: 'Fraccion del devengado en proyectos (normalmente 0 a 1)'}
+                q4_share: {type: number, description: 'Fraccion del devengado concentrado en oct-dic'}
+                monthly_cv: {type: number, minimum: 0}
+            example:
+              pia: 3000000
+              pim: 6000000
+              devengado: 2700000
+              project_share: 0.5
+              q4_share: 0.55
+              monthly_cv: 1.0
+      responses:
+        '200': {description: Cluster descriptivo, distancia y seis indicadores}
+        '400': {description: Escenario inválido}
+  /api/v1/auth/me:
+    get:
+      tags: [Autenticación TB2]
+      summary: Identidad y estado de la sesión local
+      responses:
+        '200': {description: Identidad de la sesión, o authenticated=false}
+  /api/v1/auth/login:
+    post:
+      tags: [Autenticación TB2]
+      summary: Iniciar sesión con las credenciales locales configuradas
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: {type: string}
+                password: {type: string, format: password}
+      responses:
+        '200': {description: Cookie HttpOnly de sesión emitida}
+        '401': {description: Credenciales incorrectas}
+  /api/v1/auth/logout:
+    post:
+      tags: [Autenticación TB2]
+      summary: Cerrar sesión en el navegador
+      responses:
+        '200': {description: Cookie de sesión borrada}
+  /api/v1/admin/metrics:
+    get:
+      tags: [Administración TB2]
+      summary: Métricas observadas del proceso API Go
+      description: >-
+        Mide memoria Go, goroutines, uptime y latencias HTTP recientes.
+        No mide CPU ni memoria de los nodos ML; requiere sesión administrador.
+      responses:
+        '200': {description: Métricas de proceso y HTTP observadas}
+        '401': {description: Sesión requerida}
   /api/v1/train:
     post:
       tags: [Entrenamiento]
       summary: Inicia un K-Means distribuido no bloqueante
-      description: Solo admite un entrenamiento activo; el resto recibe 409.
+      description: Requiere sesión administrador. Solo admite un entrenamiento activo; el resto recibe 409.
       requestBody:
         required: true
         content:
@@ -93,6 +183,7 @@ paths:
                   status_url: {type: string}
         '400': {description: Configuración inválida}
         '409': {description: Otro entrenamiento sigue activo}
+        '401': {description: Sesión requerida}
   /api/v1/jobs:
     get:
       tags: [Entrenamiento]
