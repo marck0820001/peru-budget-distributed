@@ -1,4 +1,4 @@
-# Prevent Docker Desktop from sending MEF raw CSVs (GB) to the build context.
+# Prevent oversized MEF files, build artifacts and local credentials entering Docker context.
 .git
 .vscode
 .idea
@@ -19,3 +19,6 @@ data
 *.json
 *.md
 *.log
+# TB2: never copy secrets into Docker images.
+.env
+.env.*

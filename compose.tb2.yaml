@@ -1,0 +1,27 @@
+# Extensión de la composición PC4; NO ejecutar este archivo por sí solo.
+# docker compose -f compose.pc4.storage.yaml -f compose.tb2.yaml up -d --build
+services:
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: perubudget/tb2-frontend:local
+    ports:
+      - "127.0.0.1:3000:80"
+    depends_on:
+      api:
+        condition: service_started
+    networks:
+      - ml-internal
+    restart: unless-stopped
+
+  # Montaje local, en solo lectura: perfiles municipales reales del MEF.
+  api:
+    # Credenciales locales (generadas con scripts/tb2/configurar_acceso.ps1).
+    # Docker Compose inicia este servicio solo cuando existe .env.tb2.
+    env_file:
+      - ./.env.tb2
+    environment:
+      TB2_AUTH_REQUIRED: "1"
+    volumes:
+      - ./data/samples/tb2:/app/data/samples/tb2:ro

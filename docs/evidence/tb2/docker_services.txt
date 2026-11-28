@@ -1,0 +1,7 @@
+NAME                                 IMAGE                           COMMAND                  SERVICE    CREATED         STATUS                    PORTS
+peru-budget-distributed-api-1        perubudget/pc4-storage:local    "/app/api -listen :8ÔÇª"   api        6 minutes ago   Up 6 minutes              127.0.0.1:8080->8080/tcp
+peru-budget-distributed-frontend-1   perubudget/tb2-frontend:local   "/docker-entrypoint.ÔÇª"   frontend   6 minutes ago   Up 6 minutes (healthy)    127.0.0.1:3000->80/tcp
+peru-budget-distributed-mongodb-1    mongo:8.0                       "docker-entrypoint.sÔÇª"   mongodb    7 days ago      Up 58 minutes (healthy)   27017/tcp
+peru-budget-distributed-node-a-1     perubudget/pc4-storage:local    "/app/mlnode -listenÔÇª"   node-a     6 minutes ago   Up 6 minutes              
+peru-budget-distributed-node-b-1     perubudget/pc4-storage:local    "/app/mlnode -listenÔÇª"   node-b     6 minutes ago   Up 6 minutes              
+peru-budget-distributed-redis-1      redis:7.4-alpine                "docker-entrypoint.sÔÇª"   redis      7 days ago      Up 58 minutes (healthy)   6379/tcp
